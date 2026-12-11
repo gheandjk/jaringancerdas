@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Belut Laut Dalam</title>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root { color-scheme: dark; --abyss: #06182c; --water: #0c2c47; --glow: #5cf2d6; --pearl: #ffe27a; --coral: #ff7d8f; --foam: #e4f6ff; }
+body {
+    min-height: 100vh; padding: 20px 14px;
+    display: flex; flex-direction: column; align-items: center; gap: 14px;
+    font-family: Fredoka, "Trebuchet MS", sans-serif; color: var(--foam);
+    background: linear-gradient(#11486b, var(--abyss) 65%) fixed;
+}
+header, .stats, .board { width: min(100%, 480px, 70vh); min-width: 280px; }
+header, .stats { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+h1 { font-size: 1.5rem; color: var(--glow); }
+.stats b { color: var(--pearl); font-size: 1.4rem; }
+button, select {
+    font: 600 .95rem Fredoka, sans-serif; color: var(--foam); background: var(--water);
+    border: 2px solid #2b6b8a; border-radius: 99px; padding: 8px 14px; cursor: pointer;
+}
+button:focus-visible, select:focus-visible { outline: 3px solid var(--pearl); }
+.board { position: relative; aspect-ratio: 1; border-radius: 24px; overflow: hidden; border: 3px solid #2b6b8a; }
+canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+#overlay {
+    position: absolute; inset: 0; padding: 20px; text-align: center;
+    display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 14px;
+    background: rgba(6, 24, 44, .85);
+}
+#overlay[hidden] { display: none; }
+#overlay h2 { font-size: 1.8rem; color: var(--coral); }
+#playBtn { background: var(--glow); border-color: var(--glow); color: var(--abyss); padding: 12px 30px; }
+.pad { display: grid; grid-template-columns: repeat(3, 64px); gap: 6px; }
+.pad button { height: 54px; border-radius: 16px; font-size: 1.3rem; touch-action: manipulation; }
+[data-d="up"] { grid-column: 2; }
+[data-d="left"] { grid-column: 1; }
+</style>
+</head>
+<body>
+<header>
+    <h1>Belut Laut Dalam</h1>
+    <button id="soundBtn">🔊</button>
+    <select id="speed" aria-label="Kecepatan">
+        <option value="160">Santai</option>
+        <option value="110" selected>Normal</option>
+        <option value="75">Deras</option>
+    </select>
+</header>
+
+<div class="stats">
+    <span>Skor <b id="score">0</b></span>
+    <span>Rekor <b id="best">0</b></span>
+</div>
+
+<div class="board">
+    <canvas id="game" width="400" height="400"></canvas>
+    <div id="overlay">
+        <h2 id="title">Siap menyelam?</h2>
+        <p id="info">Makan plankton. Mutiara emas bernilai 5 poin. Dinding bisa ditembus.</p>
+        <button id="playBtn">Mulai</button>
+    </div>
+</div>
+
+<div class="pad">
+    <button data-d="up">▲</button>
+    <button data-d="left">◀</button>
+    <button data-d="down">▼</button>
+    <button data-d="right">▶</button>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const ctx = $('game').getContext('2d');
+const N = 20, T = 20;
+const DIR = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+const KEYS = { arrowup: 'up', w: 'up', arrowdown: 'down', s: 'down', arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right' };
+
+let snake, dir, queue, food, score, timer, state = 'idle', sound = true, audio;
+let best = 0;
+try { best = Number(localStorage.getItem('belut_best')) || 0; } catch (e) {}
+
+function beep(freq, dur = 0.1) {
+    if (!sound) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    audio = audio || new AC();
+    audio.resume();
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+    o.frequency.setValueAtTime(freq, t);
+    o.frequency.exponentialRampToValueAtTime(freq * 1.6, t + dur);
+    g.gain.setValueAtTime(0.15, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g).connect(audio.destination);
+    o.start(t);
+    o.stop(t + dur);
+}
+
+function reset() {
+    snake = [[10, 10], [9, 10], [8, 10]];
+    dir = DIR.right;
+    queue = [];
+    score = 0;
+    spawn();
+    hud();
+}
+
+function spawn() {
+    const free = [];
+    for (let x = 0; x < N; x++)
+        for (let y = 0; y < N; y++)
+            if (!snake.some(s => s[0] === x && s[1] === y)) free.push([x, y]);
+    if (!free.length) { food = null; return; }
+    const [x, y] = free[Math.floor(Math.random() * free.length)];
+    food = { x, y, gold: Math.random() < 0.15 };
+}
+
+function hud() {
+    $('score').textContent = score;
+    $('best').textContent = best;
+}
+
+function show(title, info, button) {
+    $('title').textContent = title;
+    $('info').textContent = info;
+    $('playBtn').textContent = button;
+    $('overlay').hidden = false;
+}
+
+function run() {
+    clearTimeout(timer);
+    timer = setTimeout(step, Number($('speed').value));
+}
+
+function play() {
+    if (state !== 'paused') reset();
+    state = 'playing';
+    $('overlay').hidden = true;
+    $('playBtn').blur();
+    beep(440);
+    draw();
+    run();
+}
+
+function pause() {
+    if (state !== 'playing') return;
+    state = 'paused';
+    clearTimeout(timer);
+    show('Istirahat dulu', 'Tekan Spasi untuk lanjut.', 'Lanjutkan');
+}
+
+function end(title) {
+    state = 'over';
+    clearTimeout(timer);
+    beep(110, 0.35);
+    show(title, 'Skor kamu: ' + score, 'Main lagi');
+}
+
+function step() {
+    if (queue.length) dir = queue.shift();
+    const head = [(snake[0][0] + dir[0] + N) % N, (snake[0][1] + dir[1] + N) % N];
+    const eating = food && head[0] === food.x && head[1] === food.y;
+    const body = eating ? snake : snake.slice(0, -1);
+    if (body.some(s => s[0] === head[0] && s[1] === head[1])) return end('Tergigit sendiri!');
+
+    snake.unshift(head);
+    if (eating) {
+        score += food.gold ? 5 : 1;
+        beep(food.gold ? 880 : 520);
+        if (score > best) {
+            best = score;
+            try { localStorage.setItem('belut_best', best); } catch (e) {}
+        }
+        hud();
+        spawn();
+    } else {
+        snake.pop();
+    }
+    draw();
+    if (!food) return end('Kamu menang!');
+    run();
+}
+
+function circle(x, y, r, color, blur = 0) {
+    ctx.fillStyle = ctx.shadowColor = color;
+    ctx.shadowBlur = blur;
+    ctx.beginPath();
+    ctx.arc(x * T + T / 2, y * T + T / 2, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+}
+
+function draw() {
+    ctx.fillStyle = '#071d34';
+    ctx.fillRect(0, 0, 400, 400);
+    for (let x = 0; x < N; x++)
+        for (let y = 0; y < N; y++) circle(x, y, 1, '#1b4462');
+
+    if (food) circle(food.x, food.y, food.gold ? 8 : 6, food.gold ? '#ffe27a' : '#ff7d8f', 18);
+
+    for (let i = snake.length - 1; i >= 0; i--) {
+        const fade = 1 - (i / snake.length) * 0.55;
+        circle(snake[i][0], snake[i][1], 5 + 5 * fade, `hsl(170, 85%, ${30 + 38 * fade}%)`, i ? 6 : 18);
+    }
+
+    const [hx, hy] = snake[0];
+    for (const side of [-1, 1]) {
+        circle(hx + (dir[0] * 3 - dir[1] * 4 * side) / T, hy + (dir[1] * 3 + dir[0] * 4 * side) / T, 2.5, '#06182c');
+    }
+}
+
+function turn(name) {
+    if (state !== 'playing') return;
+    const next = DIR[name];
+    const last = queue.length ? queue[queue.length - 1] : dir;
+    const same = next[0] === last[0] && next[1] === last[1];
+    const reverse = next[0] === -last[0] && next[1] === -last[1];
+    if (!same && !reverse && queue.length < 2) queue.push(next);
+}
+
+addEventListener('keydown', e => {
+    if (e.target.tagName === 'SELECT') return;
+    const key = e.key.toLowerCase();
+    if (KEYS[key]) {
+        e.preventDefault();
+        turn(KEYS[key]);
+    } else if (key === ' ' || key === 'enter') {
+        e.preventDefault();
+        if (!e.repeat) state === 'playing' ? pause() : play();
+    }
+});
+
+document.querySelectorAll('[data-d]').forEach(b => b.addEventListener('pointerdown', () => turn(b.dataset.d)));
+
+let start;
+$('game').addEventListener('pointerdown', e => start = [e.clientX, e.clientY]);
+$('game').addEventListener('pointerup', e => {
+    if (!start) return;
+    const x = e.clientX - start[0], y = e.clientY - start[1];
+    if (Math.max(Math.abs(x), Math.abs(y)) < 25) return;
+    turn(Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : (y > 0 ? 'down' : 'up'));
+});
+
+$('playBtn').addEventListener('click', play);
+$('soundBtn').addEventListener('click', e => {
+    sound = !sound;
+    e.currentTarget.textContent = sound ? '🔊' : '🔇';
+    e.currentTarget.blur();
+});
+$('speed').addEventListener('change', e => {
+    e.target.blur();
+    if (state === 'playing') run();
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+
+reset();
+draw();
+</script>
+</body>
+</html>

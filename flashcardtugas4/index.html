@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TTS Generator &amp; Flashcard Suara</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@1/css/pico.min.css">
+<style>
+body { padding: 20px; max-width: 800px; margin: auto; }
+.audio-card { background: #18222f; color: #f1f5f9; padding: 20px; border-radius: 10px; margin-top: 20px; text-align: center; }
+.flashcard-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; }
+@media (max-width: 600px) { .flashcard-grid { grid-template-columns: 1fr; } }
+.flashcard-btn { background-color: #2b3ade; border: 1px solid #4a5d78; text-align: left; font-size: 0.9em; margin-bottom: 0; }
+.flashcard-btn:hover { background-color: #3b4d67; }
+.hidden { display: none; }
+</style>
+</head>
+<body>
+
+<main class="container">
+  <h2>Flashcard &amp; Generator Suara AI (TTS)</h2>
+  <p>Aplikasi web multimedia sederhana untuk mengubah teks menjadi narasi suara berbahasa Indonesia.</p>
+
+  <!-- Bagian 1: Flashcard Suara Interaktif -->
+  <h3>1. Pilih Preset Flashcard</h3>
+  <div class="flashcard-grid" id="flashcardGrid">
+    <button type="button" class="flashcard-btn" data-text="Selamat datang di praktikum Jaringan Cerdas Multimedia berbasis web.">
+      <strong>Kartu #1:</strong><br>"Selamat datang di praktikum Jaringan Cerdas Multimedia berbasis web."
+    </button>
+    <button type="button" class="flashcard-btn" data-text="Kecerdasan buatan mampu mengubah teks menjadi suara secara otomatis.">
+      <strong>Kartu #2:</strong><br>"Kecerdasan buatan mampu mengubah teks menjadi suara secara otomatis."
+    </button>
+    <button type="button" class="flashcard-btn" data-text="Server mengolah data biner audio dan mengirimkannya ke antarmuka web.">
+      <strong>Kartu #3:</strong><br>"Server mengolah data biner audio dan mengirimkannya ke antarmuka web."
+    </button>
+    <button type="button" class="flashcard-btn" data-text="Multimedia interaktif meningkatkan efektivitas proses pembelajaran.">
+      <strong>Kartu #4:</strong><br>"Multimedia interaktif meningkatkan efektivitas proses pembelajaran."
+    </button>
+  </div>
+
+  <hr>
+
+  <!-- Bagian 2: Form Input Teks Bebas -->
+  <h3>2. Atau Masukkan Teks Bebas</h3>
+  <form id="ttsForm">
+    <label for="custom_text">Teks yang ingin diubah menjadi suara:</label>
+    <textarea name="custom_text" id="custom_text" rows="3" placeholder="Ketik kalimat di sini..."></textarea>
+    <button type="submit" id="generateBtn">Generasi Suara</button>
+  </form>
+
+  <!-- Bagian 3: Pemutar Audio Hasil Sintesis -->
+  <div id="audioCard" class="audio-card hidden">
+    <p><strong id="statusMsg"></strong></p>
+    <p><i id="spokenText"></i></p>
+    <div id="audioWrap"></div>
+  </div>
+</main>
+
+<script>
+(function () {
+  const form = document.getElementById('ttsForm');
+  const textarea = document.getElementById('custom_text');
+  const generateBtn = document.getElementById('generateBtn');
+  const audioCard = document.getElementById('audioCard');
+  const statusMsg = document.getElementById('statusMsg');
+  const spokenText = document.getElementById('spokenText');
+  const audioWrap = document.getElementById('audioWrap');
+
+  function speakBrowserFallback(text) {
+    if (!('speechSynthesis' in window)) {
+      statusMsg.textContent = 'Browser Anda tidak mendukung sintesis suara.';
+      audioWrap.innerHTML = '';
+      return;
+    }
+
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = 'id-ID';
+    utter.rate = 0.96;
+
+    const voices = window.speechSynthesis.getVoices();
+    const idVoice = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('id'));
+    if (idVoice) utter.voice = idVoice;
+
+    statusMsg.textContent = 'Audio berhasil disintesis (Browser Speech Engine)!';
+    audioWrap.innerHTML = '';
+
+    const replayBtn = document.createElement('button');
+    replayBtn.type = 'button';
+    replayBtn.textContent = 'Putar Ulang Suara';
+    replayBtn.style.width = 'auto';
+    replayBtn.style.marginTop = '10px';
+    replayBtn.addEventListener('click', () => {
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(utter);
+    });
+    audioWrap.appendChild(replayBtn);
+
+    window.speechSynthesis.speak(utter);
+  }
+
+  async function synthesize(text) {
+    const clean = (text || '').trim();
+    audioCard.classList.remove('hidden');
+
+    if (!clean) {
+      statusMsg.textContent = 'Silakan masukkan teks atau pilih salah satu Flashcard terlebih dahulu.';
+      spokenText.textContent = '';
+      audioWrap.innerHTML = '';
+      return;
+    }
+
+    textarea.value = clean;
+    spokenText.textContent = '"' + clean + '"';
+    statusMsg.textContent = 'Menghasilkan audio suara AI...';
+    audioWrap.innerHTML = '';
+    generateBtn.disabled = true;
+
+    try {
+      const res = await fetch('/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: clean, lang: 'id' })
+      });
+
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
+        const data = await res.json();
+        if (data.audioBase64) {
+          statusMsg.textContent = 'Audio berhasil disintesis oleh AI!';
+          audioWrap.innerHTML = '';
+          const audio = document.createElement('audio');
+          audio.controls = true;
+          audio.autoplay = true;
+          audio.style.width = '100%';
+          audio.style.marginTop = '10px';
+          const src = document.createElement('source');
+          src.src = data.audioBase64;
+          src.type = 'audio/mp3';
+          audio.appendChild(src);
+          audioWrap.appendChild(audio);
+          audio.play().catch(() => {});
+          return;
+        }
+      }
+      speakBrowserFallback(clean);
+    } catch {
+      speakBrowserFallback(clean);
+    } finally {
+      generateBtn.disabled = false;
+    }
+  }
+
+  document.querySelectorAll('.flashcard-btn').forEach((btn) => {
+    btn.addEventListener('click', () => synthesize(btn.dataset.text));
+  });
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    synthesize(textarea.value);
+  });
+})();
+</script>
+</body>
+</html>

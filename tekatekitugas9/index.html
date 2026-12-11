@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teka-Teki Silang 25×25</title>
+<link href="https://fonts.googleapis.com/css2?family=Patrick+Hand&display=swap" rel="stylesheet">
+<style>
+:root{--board:#24493c;--panel:#1c3a30;--chalk:#f2f5e9;--yellow:#ffe173;--blue:#9ad7f0;--wood:#a8713f;--s:30px}
+:root[data-theme="hitam"]{--board:#25282b;--panel:#1b1d1f}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--board);color:var(--chalk);font-family:"Patrick Hand","Comic Sans MS",cursive;font-size:1.05rem;padding:16px;min-height:100vh;border:10px solid var(--wood)}
+.wrap{max-width:1200px;margin:auto;display:grid;gap:12px}
+header{display:flex;justify-content:space-between;align-items:end;flex-wrap:wrap;gap:10px;border-bottom:3px dashed #ffffff55;padding-bottom:10px}
+h1{font-size:2.1rem;font-weight:400}
+#pct{color:var(--yellow);font-size:1.6rem}
+.tools{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;color:var(--chalk);background:none;border:2px solid var(--chalk);border-radius:14px 5px 12px 6px;padding:6px 14px;cursor:pointer}
+button:hover{color:var(--yellow);border-color:var(--yellow)}
+#status{background:var(--panel);padding:10px 14px;border-left:6px solid var(--yellow);font-size:1.2rem}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;align-items:start}
+.card{background:var(--panel);border-radius:8px;padding:12px}
+#gw{overflow:auto;max-height:76vh}
+#g{display:grid;width:max-content;gap:1px;margin:auto}
+.c{width:var(--s);height:var(--s);position:relative}
+.f{background:var(--chalk);color:#17241f;border-radius:3px;cursor:pointer}
+.f i{position:absolute;top:0;left:2px;font-size:10px;font-style:normal}
+.f b{position:absolute;inset:0;display:grid;place-items:center;font-size:calc(var(--s)*.65);font-weight:400}
+.f.h{background:var(--blue)}
+.f.s{background:var(--yellow)}
+.f.x b{color:#c4213f}
+.f.ok b{color:#117a4b}
+.side{display:grid;gap:12px}
+h2{color:var(--yellow);font-weight:400}
+ol{list-style:none;max-height:30vh;overflow:auto;position:relative}
+li{padding:4px 6px;cursor:pointer;border:2px solid transparent;border-radius:8px}
+li.on{border-color:var(--yellow)}
+li.d{text-decoration:line-through;opacity:.55}
+#k{position:fixed;left:0;top:0;width:1px;height:1px;opacity:0}
+@media(max-width:860px){.main{grid-template-columns:1fr}body{padding:10px;border-width:6px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><h1>Teka-Teki Silang</h1><p>Ketuk kotak, ketuk lagi untuk ganti arah.</p></div>
+    <span id="pct">0%</span>
+  </header>
+  <div class="tools">
+    <button id="nb">Game Baru</button>
+    <button id="cb">Periksa</button>
+    <button id="hb">Bantu 1 Huruf</button>
+    <button id="rb">Tampilkan Jawaban</button>
+    <button id="zo">−</button>
+    <button id="zi">+</button>
+    <button id="tb">Ganti Papan</button>
+  </div>
+  <div id="status"></div>
+  <div class="main">
+    <div class="card" id="gw"><div id="g"></div></div>
+    <div class="side">
+      <div class="card"><h2>Mendatar →</h2><ol id="ac"></ol></div>
+      <div class="card"><h2>Menurun ↓</h2><ol id="dn"></ol></div>
+    </div>
+  </div>
+  <input id="k" autocapitalize="characters" autocomplete="off" spellcheck="false">
+</div>
+
+<script>
+const RAW=`BUKU|Lembaran kertas berjilid untuk dibaca
+KUCING|Hewan peliharaan yang mengeong
+GARUDA|Lambang negara Indonesia
+MERAH|Warna bagian atas bendera
+PUTIH|Warna bagian bawah bendera
+JAKARTA|Kota tempat Monas berdiri
+MONAS|Tugu kebanggaan ibu kota
+BATIK|Kain bermotif warisan budaya
+HADIAH|Pemberian untuk pemenang
+PERMEN|Makanan manis berukuran kecil
+COKLAT|Makanan manis dari kakao
+KAKAO|Biji bahan coklat
+JAM|Penunjuk waktu
+WAKTU|Detik, menit, dan jam
+TAHUN|Dua belas bulan
+PETA|Gambar denah wilayah
+KOMPAS|Penunjuk arah utara
+UTARA|Arah atas pada peta
+SELATAN|Arah berlawanan dengan utara
+TIMUR|Arah matahari terbit
+BARAT|Arah matahari terbenam
+SEKOLAH|Tempat murid belajar
+GURU|Pengajar di sekolah
+MURID|Peserta didik
+PENSIL|Alat tulis yang bisa dihapus
+MEJA|Perabot tempat menaruh buku
+KURSI|Tempat duduk
+SAWAH|Ladang tempat menanam padi
+PETANI|Orang yang bercocok tanam
+NELAYAN|Orang yang mencari ikan di laut
+LAUT|Perairan luas dan asin
+GUNUNG|Dataran tinggi menjulang
+SUNGAI|Aliran air menuju laut
+HUTAN|Lahan luas penuh pepohonan
+HARIMAU|Kucing besar bergaris loreng
+GAJAH|Hewan berbelalai panjang
+BURUNG|Hewan yang bisa terbang
+IKAN|Hewan yang hidup di air
+KELINCI|Hewan bertelinga panjang
+KERBAU|Hewan pembajak sawah
+ANGKLUNG|Alat musik bambu dari Jawa Barat
+WAYANG|Boneka kulit pertunjukan tradisional
+GAMELAN|Perangkat musik tradisional Jawa
+RENDANG|Masakan daging khas Minang
+SATE|Daging tusuk yang dibakar
+NASI|Makanan pokok dari beras
+TEMPE|Makanan fermentasi dari kedelai
+TAHU|Makanan olahan dari sari kedelai
+PISANG|Buah berkulit kuning
+MANGGA|Buah harum berbiji besar
+JERUK|Buah asam kaya vitamin C
+APEL|Buah bulat merah atau hijau
+DURIAN|Raja buah berkulit duri
+SEMANGKA|Buah besar berdaging merah dan berair
+BANDUNG|Kota kembang di Jawa Barat
+SURABAYA|Kota Pahlawan
+MEDAN|Ibu kota Sumatera Utara
+SUMATERA|Pulau terbesar kedua di Indonesia
+KALIMANTAN|Pulau tempat ibu kota baru Nusantara
+SULAWESI|Pulau berbentuk huruf K
+PAPUA|Provinsi paling timur Indonesia
+JAWA|Pulau terpadat di Indonesia
+KOMPUTER|Mesin pengolah data
+INTERNET|Jaringan global penghubung dunia maya
+TELEPON|Alat untuk berbicara jarak jauh
+SEPEDA|Kendaraan roda dua yang dikayuh
+MOTOR|Kendaraan roda dua bermesin
+MOBIL|Kendaraan roda empat
+KERETA|Kendaraan yang berjalan di atas rel
+PESAWAT|Kendaraan yang terbang di udara
+KAPAL|Kendaraan pengarung samudra
+RUMAH|Tempat tinggal
+DAPUR|Ruangan untuk memasak
+JENDELA|Bukaan pada dinding tempat cahaya masuk
+PINTU|Jalan keluar masuk ruangan
+HUJAN|Air yang jatuh dari awan
+PELANGI|Lengkung tujuh warna setelah hujan
+MATAHARI|Bintang pusat tata surya
+BULAN|Satelit alami bumi
+BINTANG|Titik bercahaya di langit malam
+LANGIT|Hamparan di atas bumi
+AWAN|Gumpalan uap air di angkasa
+DOKTER|Orang yang mengobati pasien`;
+const B=RAW.split("\n").map(l=>l.split("|"));
+const N=25,$=id=>document.getElementById(id);
+let W,L,U,E,act,dir=0,cur={r:0,c:0},chk=false,shown=false;
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const inb=(r,c)=>r>=0&&c>=0&&r<N&&c<N;
+const full=(g,r,c)=>inb(r,c)&&g[r][c];
+const focus=()=>$("k").focus({preventScroll:true});
+
+function can(g,w,r,c,d){
+  const dr=d?1:0,dc=d?0:1,n=w.length;
+  if(!inb(r,c)||!inb(r+dr*(n-1),c+dc*(n-1)))return false;
+  if(full(g,r-dr,c-dc)||full(g,r+dr*n,c+dc*n))return false;
+  for(let i=0;i<n;i++){
+    const a=r+dr*i,b=c+dc*i,k=g[a][b];
+    if(k){if(k.ch!==w[i]||(d?k.v:k.h))return false}
+    else if(full(g,a+dc,b+dr)||full(g,a-dc,b-dr))return false;
+  }
+  return true;
+}
+function put(g,w,r,c,d){
+  for(let i=0;i<w.length;i++){
+    const a=r+(d?i:0),b=c+(d?0:i);
+    const k=g[a][b]||(g[a][b]={ch:w[i]});
+    if(d)k.v=1;else k.h=1;
+  }
+}
+function gen(){
+  const g=Array.from({length:N},()=>Array(N).fill(null)),ws=[],used=new Set();
+  const pool=shuffle(B.slice()),f=pool.find(p=>p[0].length>=7);
+  const add=(w,cl,r,c,d)=>{put(g,w,r,c,d);ws.push({w,cl,r,c,d});used.add(w)};
+  add(f[0],f[1],12,(N-f[0].length)>>1,0);
+  for(let p=0;p<3;p++)for(const [w,cl] of pool){
+    if(used.has(w))continue;
+    const cs=[];
+    for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+      const k=g[r][c];if(!k)continue;
+      for(let i=0;i<w.length;i++)if(w[i]===k.ch){
+        if(!k.v&&can(g,w,r-i,c,1))cs.push([r-i,c,1]);
+        if(!k.h&&can(g,w,r,c-i,0))cs.push([r,c-i,0]);
+      }
+    }
+    if(cs.length)add(w,cl,...cs[Math.floor(Math.random()*cs.length)]);
+  }
+  return ws;
+}
+
+function build(){
+  W=gen().sort((a,b)=>a.r-b.r||a.c-b.c);
+  L=Array.from({length:N},()=>Array(N).fill(""));
+  U=L.map(r=>r.slice());
+  const num=L.map(r=>r.slice());
+  let n=0;
+  for(const w of W){
+    w.cells=[...w.w].map((ch,i)=>{const r=w.r+w.d*i,c=w.c+(1-w.d)*i;L[r][c]=ch;return[r,c]});
+    w.n=num[w.r][w.c]||(num[w.r][w.c]=++n);
+  }
+  const g=$("g");g.innerHTML="";g.style.gridTemplateColumns=`repeat(${N},var(--s))`;
+  E=L.map((row,r)=>row.map((ch,c)=>{
+    const d=document.createElement("div");d.className="c";
+    if(ch){d.className="c f";d.innerHTML=`<i>${num[r][c]}</i><b></b>`;d.onclick=()=>sel(r,c,true)}
+    g.appendChild(d);return d;
+  }));
+  $("ac").innerHTML=$("dn").innerHTML="";
+  for(const w of W){
+    w.li=document.createElement("li");
+    w.li.textContent=`${w.n}. ${w.cl} (${w.w.length})`;
+    w.li.onclick=()=>{dir=w.d;sel(w.r,w.c)};
+    $(w.d?"dn":"ac").appendChild(w.li);
+  }
+  chk=shown=false;dir=W[0].d;
+  sel(W[0].r,W[0].c);
+}
+function sel(r,c,toggle){
+  const ws=W.filter(w=>w.cells.some(x=>x[0]===r&&x[1]===c));
+  if(!ws.length)return;
+  if(toggle&&cur.r===r&&cur.c===c&&ws.length>1)dir=1-dir;
+  act=ws.find(w=>w.d===dir)||ws[0];dir=act.d;cur={r,c};draw();
+  focus();
+  E[r][c].scrollIntoView({block:"nearest",inline:"nearest"});
+}
+function draw(){
+  let ok=0,tot=0;
+  for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+    if(!L[r][c])continue;
+    const e=E[r][c],right=U[r][c]===L[r][c];
+    tot++;if(right)ok++;
+    e.querySelector("b").textContent=U[r][c];
+    e.classList.toggle("h",act.cells.some(x=>x[0]===r&&x[1]===c));
+    e.classList.toggle("s",cur.r===r&&cur.c===c);
+    e.classList.toggle("x",chk&&!!U[r][c]&&!right);
+    e.classList.toggle("ok",chk&&right);
+  }
+  for(const w of W){
+    w.li.classList.toggle("on",w===act);
+    w.li.classList.toggle("d",w.cells.every(([r,c])=>U[r][c]===L[r][c]));
+  }
+  act.li.parentNode.scrollTop=act.li.offsetTop-40;
+  $("pct").textContent=Math.round(ok/tot*100)+"%";
+  $("status").textContent=shown?"Ini jawabannya. Tekan Game Baru untuk coba lagi."
+    :ok===tot?"🎉 Selamat, teka-teki selesai!"
+    :`${act.n} ${act.d?"Menurun":"Mendatar"}: ${act.cl} (${act.w.length} huruf)`;
+}
+
+const pos=()=>act.cells.findIndex(x=>x[0]===cur.r&&x[1]===cur.c);
+const go=i=>{const [r,c]=act.cells[i];cur={r,c}};
+function typ(ch){
+  U[cur.r][cur.c]=ch;
+  const i=pos();
+  if(i<act.cells.length-1)go(i+1);
+  draw();
+}
+$("k").addEventListener("keydown",e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  const m={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[e.key];
+  if(m){
+    e.preventDefault();
+    let r=cur.r+m[0],c=cur.c+m[1];
+    while(inb(r,c)&&!L[r][c]){r+=m[0];c+=m[1]}
+    if(inb(r,c)){dir=m[0]?1:0;sel(r,c)}
+  }else if(e.key==="Backspace"){
+    e.preventDefault();
+    if(!U[cur.r][cur.c]&&pos()>0)go(pos()-1);
+    U[cur.r][cur.c]="";draw();
+  }else if(e.key==="Tab"||e.key===" "){e.preventDefault();sel(cur.r,cur.c,true)}
+  else if(/^[a-z]$/i.test(e.key)){e.preventDefault();typ(e.key.toUpperCase())}
+});
+$("k").addEventListener("input",e=>{
+  const v=e.target.value.replace(/[^a-z]/gi,"");e.target.value="";
+  if(v)typ(v.slice(-1).toUpperCase());
+});
+
+$("nb").onclick=()=>{if(confirm("Mulai game baru? Isian sekarang akan hilang."))build()};
+$("cb").onclick=()=>{chk=!chk;draw();focus()};
+$("hb").onclick=()=>{U[cur.r][cur.c]=L[cur.r][cur.c];draw();focus()};
+$("rb").onclick=()=>{if(confirm("Tampilkan semua jawaban?")){U=L.map(r=>r.slice());shown=true;draw()}};
+let size=30;
+const zoom=d=>{size=Math.min(48,Math.max(18,size+d));document.documentElement.style.setProperty("--s",size+"px")};
+$("zi").onclick=()=>zoom(2);
+$("zo").onclick=()=>zoom(-2);
+$("tb").onclick=()=>{const d=document.documentElement.dataset;d.theme=d.theme==="hitam"?"":"hitam"};
+build();
+</script>
+</body>
+</html>

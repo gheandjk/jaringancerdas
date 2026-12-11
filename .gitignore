@@ -1,0 +1,11 @@
+# Local test uploads (hindari upload file pribadi ke repo publik)
+jaringanmm/uploads/*
+tugas11/uploads/*
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+.vscode/
+.vercel/

@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Game AI Vision Multi-Target - TF.js</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@1/css/pico.min.css">
+
+    <!-- Pustaka AI TensorFlow.js & MobileNet -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet"></script>
+
+    <style>
+        body {
+            padding: 20px;
+            max-width: 650px;
+            margin: auto;
+        }
+
+        .target-box {
+            background: #1a2332;
+            color: #f1f5f9;
+            padding: 20px;
+            border-radius: 8px;
+            text-align: center;
+            margin-bottom: 20px;
+            border-top: 4px solid #3b82e6;
+        }
+
+        #preview {
+            max-height: 250px;
+            display: none;
+            margin: 15px auto;
+            border-radius: 8px;
+        }
+
+        .result-card {
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 15px;
+            text-align: center;
+            display: none;
+        }
+
+        .success {
+            background-color: #14532d;
+            color: #f0fdf4;
+        }
+
+        .danger {
+            background-color: #7f1d1d;
+            color: #fef2f2;
+        }
+
+        .warning {
+            background-color: #713f12;
+            color: #fefce8;
+        }
+
+        #loading_status {
+            font-weight: bold;
+            color: #eab308;
+            display: none;
+        }
+
+        #model_status {
+            font-size: 0.85em;
+            color: #93c5fd;
+            margin-bottom: 12px;
+        }
+
+        .btn-reset {
+            background-color: #374151;
+            border: none;
+            padding: 6px 12px;
+            font-size: 0.85em;
+            width: auto;
+            margin-top: 10px;
+            display: inline-block;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+<main class="container">
+    <h2>Game Vision AI Multi-Target</h2>
+    <p><small>Praktikum Minggu ke-5: Client-side AI Vision (TensorFlow.js &amp; MobileNet)</small></p>
+    <p id="model_status">Memuat model AI MobileNet...</p>
+
+    <!-- Box Target Misi Acak -->
+    <div class="target-box">
+        <h3 style="margin-bottom: 5px; color: #f8fafc;">Misi Saat Ini:</h3>
+
+        <p id="target_label_el" style="font-size: 1.5em; font-weight: bold; color: #60a5fa; margin-bottom: 5px;"></p>
+
+        <p style="margin-bottom: 8px;">
+            <small>(Keyword AI: <code id="target_key_el"></code>)</small>
+        </p>
+
+        <button type="button" id="resetBtn" class="btn-reset">Ganti Misi Acak</button>
+    </div>
+
+    <!-- Form Upload -->
+    <form id="game_form">
+        <label for="image_input">Unggah Foto Objek Target:</label>
+        <input type="file" id="image_input" accept="image/*" required>
+
+        <img id="preview" src="#" alt="Preview">
+
+        <p id="loading_status">AI sedang membaca gambar...</p>
+
+        <input type="hidden" id="ai_label">
+        <input type="hidden" id="ai_confidence">
+
+        <button type="submit" id="submit_btn" disabled>Periksa dengan AI</button>
+    </form>
+
+    <!-- Alert Hasil -->
+    <div id="result_card" class="result-card">
+        <h4 style="color: inherit;">Hasil Evaluasi:</h4>
+        <p id="result_message" style="color: inherit; margin-bottom: 0;"></p>
+    </div>
+</main>
+
+<script>
+const daftarTarget = [
+    { key: 'cat', label: 'Kucing' },
+    { key: 'dog', label: 'Anjing' },
+    { key: 'banana', label: 'Pisang' },
+    { key: 'sports car', label: 'Mobil Balap / Mobil' },
+    { key: 'coffee mug', label: 'Cangkir Kopi' },
+    { key: 'laptop', label: 'Laptop / Komputer' },
+    { key: 'acoustic guitar', label: 'Gitar' },
+    { key: 'cellular telephone', label: 'Handphone / HP' },
+    { key: 'water bottle', label: 'Botol Minum' }
+];
+
+let currentTarget = null;
+let model = null;
+let modelPromise = null;
+
+function pickRandomTarget(excludeKey) {
+    const pool = excludeKey ? daftarTarget.filter((t) => t.key !== excludeKey) : daftarTarget;
+    currentTarget = pool[Math.floor(Math.random() * pool.length)];
+    document.getElementById('target_label_el').textContent = currentTarget.label.toUpperCase();
+    document.getElementById('target_key_el').textContent = currentTarget.key;
+}
+
+function showResult(statusClass, msg) {
+    const card = document.getElementById('result_card');
+    card.className = 'result-card ' + statusClass;
+    card.style.display = 'block';
+    document.getElementById('result_message').textContent = msg;
+}
+
+async function ensureModel() {
+    if (model) return model;
+    if (!modelPromise) {
+        modelPromise = mobilenet.load().then((m) => {
+            model = m;
+            document.getElementById('model_status').textContent = 'Model AI MobileNet siap digunakan!';
+            return m;
+        }).catch((err) => {
+            document.getElementById('model_status').textContent = 'Gagal memuat model AI. Periksa koneksi internet Anda.';
+            throw err;
+        });
+    }
+    return modelPromise;
+}
+
+pickRandomTarget(null);
+ensureModel();
+
+document.getElementById('resetBtn').addEventListener('click', () => {
+    pickRandomTarget(currentTarget ? currentTarget.key : null);
+    document.getElementById('result_card').style.display = 'none';
+});
+
+document.getElementById('image_input').addEventListener('change', async (event) => {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    const preview = document.getElementById('preview');
+    const loading = document.getElementById('loading_status');
+    const submitBtn = document.getElementById('submit_btn');
+
+    document.getElementById('ai_label').value = '';
+    document.getElementById('ai_confidence').value = '';
+    submitBtn.disabled = true;
+    loading.style.display = 'block';
+    loading.textContent = 'AI sedang membaca gambar...';
+
+    const objectUrl = URL.createObjectURL(file);
+    preview.onload = async () => {
+        try {
+            const loadedModel = await ensureModel();
+            const predictions = await loadedModel.classify(preview);
+            loading.style.display = 'none';
+
+            if (predictions && predictions.length > 0) {
+                const top = predictions[0];
+                document.getElementById('ai_label').value = top.className;
+                document.getElementById('ai_confidence').value = Math.round(top.probability * 100);
+                submitBtn.disabled = false;
+            } else {
+                showResult('warning', 'AI tidak menemukan objek yang dikenali pada gambar.');
+            }
+        } catch {
+            loading.style.display = 'none';
+            showResult('danger', 'Gagal memproses gambar dengan AI. Pastikan koneksi internet aktif.');
+        } finally {
+            URL.revokeObjectURL(objectUrl);
+        }
+    };
+
+    preview.src = objectUrl;
+    preview.style.display = 'block';
+});
+
+document.getElementById('game_form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const detectedLabel = document.getElementById('ai_label').value.toLowerCase().trim();
+    const confidence = document.getElementById('ai_confidence').value || '0';
+
+    if (!detectedLabel) {
+        showResult('warning', 'AI tidak menemukan objek yang dikenali pada gambar.');
+        return;
+    }
+
+    const key = currentTarget.key;
+    const firstWord = key.split(' ')[0];
+
+    if (detectedLabel.includes(key) || detectedLabel.includes(firstWord)) {
+        showResult(
+            'success',
+            "BERHASIL! AI mendeteksi '" + detectedLabel.toUpperCase() + "' dengan keyakinan " + confidence + "%! Misi baru telah dipilih."
+        );
+        pickRandomTarget(key);
+    } else {
+        showResult(
+            'danger',
+            "SALAH! Gambar terdeteksi sebagai '" + detectedLabel.toUpperCase() + "', padahal targetnya adalah " + currentTarget.label.toUpperCase() + '. Coba lagi!'
+        );
+    }
+});
+</script>
+
+</body>
+</html>

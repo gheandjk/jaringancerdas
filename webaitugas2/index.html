@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Web Network &amp; Server Scanner</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen p-6">
+    <div class="max-w-3xl mx-auto">
+        <h1 class="text-3xl font-bold mb-2 text-indigo-400">AI Network &amp; Server Scanner</h1>
+        <p class="text-slate-400 mb-6">Praktikum Jaringan Cerdas Multimedia: Deteksi Jaringan &amp; Hardware Server Target.</p>
+
+        <!-- Form Input -->
+        <form id="scanForm" class="bg-slate-800 p-6 rounded-xl shadow-lg mb-6 flex flex-col sm:flex-row gap-4">
+            <input type="text" id="urlInput" name="url" placeholder="Contoh: github.com atau google.com" required
+                class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-4 py-2 text-white focus:outline-none focus:border-indigo-500">
+            <button type="submit" id="scanBtn" class="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 px-6 py-2 rounded-lg font-semibold transition">
+                Scan Target
+            </button>
+        </form>
+
+        <div id="errorBox" class="hidden bg-red-500/20 border border-red-500 text-red-300 p-4 rounded-lg mb-6"></div>
+
+        <!-- Hasil Analisis -->
+        <div id="resultBox" class="hidden bg-slate-800 rounded-xl p-6 shadow-lg space-y-6">
+            <div class="border-b border-slate-700 pb-4">
+                <h2 class="text-xl font-semibold text-emerald-400">Hasil Analisis untuk: <span id="resDomain"></span></h2>
+                <span class="text-xs text-slate-400">IP Server: <span id="resIp"></span> | HTTP Status: <span id="resHttp"></span></span>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="bg-slate-900 p-4 rounded-lg border border-slate-700">
+                    <span class="text-sm text-slate-400">Latensi Jaringan</span>
+                    <p id="resLatency" class="text-2xl font-bold text-indigo-300"></p>
+                </div>
+                <div class="bg-slate-900 p-4 rounded-lg border border-slate-700">
+                    <span class="text-sm text-slate-400">Kualitas Jaringan (AI)</span>
+                    <p id="resQuality" class="text-lg font-bold text-amber-300"></p>
+                </div>
+                <div class="bg-slate-900 p-4 rounded-lg border border-slate-700">
+                    <span class="text-sm text-slate-400">Skor Kesehatan</span>
+                    <p id="resScore" class="text-2xl font-bold text-emerald-400"></p>
+                </div>
+            </div>
+
+            <div class="bg-slate-900 p-4 rounded-lg border border-slate-700 space-y-2">
+                <h3 class="font-semibold text-indigo-300">Estimasi Server &amp; Hardware (Rule-Based AI):</h3>
+                <p class="text-sm text-slate-300"><strong class="text-white">Web Server Signature:</strong> <span id="resServer"></span></p>
+                <p class="text-sm text-slate-300"><strong class="text-white">Prediksi Kapasitas Hardware:</strong> <span id="resHardware"></span></p>
+            </div>
+        </div>
+    </div>
+
+<script>
+(function () {
+    const form = document.getElementById('scanForm');
+    const urlInput = document.getElementById('urlInput');
+    const scanBtn = document.getElementById('scanBtn');
+    const errorBox = document.getElementById('errorBox');
+    const resultBox = document.getElementById('resultBox');
+
+    function showError(msg) {
+        errorBox.textContent = msg;
+        errorBox.classList.remove('hidden');
+        resultBox.classList.add('hidden');
+    }
+
+    function showResult(data) {
+        errorBox.classList.add('hidden');
+        document.getElementById('resDomain').textContent = data.domain;
+        document.getElementById('resIp').textContent = data.ip;
+        document.getElementById('resHttp').textContent = data.http_code || 'N/A';
+        document.getElementById('resLatency').textContent = data.latency === -1 ? 'Timeout' : data.latency + ' ms';
+        document.getElementById('resQuality').textContent = data.network_quality;
+        document.getElementById('resScore').textContent = data.ai_score + ' / 100';
+        document.getElementById('resServer').textContent = data.server_software;
+        document.getElementById('resHardware').textContent = data.predicted_hardware;
+        resultBox.classList.remove('hidden');
+    }
+
+    async function fallbackClientScan(rawUrl) {
+        let targetUrl = rawUrl.trim();
+        if (!/^https?:\/\//i.test(targetUrl)) targetUrl = 'https://' + targetUrl;
+        let parsed;
+        try {
+            parsed = new URL(targetUrl);
+        } catch {
+            throw new Error('Domain tidak valid. Silakan masukkan URL yang benar.');
+        }
+
+        const domain = parsed.hostname;
+        if (!domain || !domain.includes('.')) {
+            throw new Error('Domain tidak valid. Silakan masukkan URL yang benar.');
+        }
+
+        const dnsRes = await fetch('https://dns.google/resolve?name=' + encodeURIComponent(domain) + '&type=A');
+        const dnsJson = await dnsRes.json();
+        const aRecord = (dnsJson.Answer || []).find((a) => a.type === 1);
+        const ip = aRecord ? aRecord.data : 'Tidak ditemukan';
+
+        let latency = -1;
+        let reachable = false;
+        const t0 = performance.now();
+        try {
+            await fetch(targetUrl, { mode: 'no-cors', cache: 'no-store' });
+            latency = Math.round(performance.now() - t0);
+            reachable = true;
+        } catch {
+            latency = -1;
+        }
+
+        let aiScore = 100;
+        let networkQuality = 'Excellent';
+        let predictedHardware = 'Standard Cloud Instance (2 vCPU, 4GB RAM)';
+
+        if (latency > 300 || latency === -1) {
+            aiScore = 40;
+            networkQuality = 'Poor / High Congestion';
+        } else if (latency > 150) {
+            aiScore = 70;
+            networkQuality = 'Moderate / Average';
+        }
+
+        if (!reachable) {
+            aiScore = 30;
+            predictedHardware = 'Server Down / Restricted Access';
+        }
+
+        return {
+            domain,
+            ip,
+            latency,
+            http_code: reachable ? 200 : 0,
+            server_software: 'Hidden (Browser Mode)',
+            ai_score: aiScore,
+            network_quality: networkQuality,
+            predicted_hardware: predictedHardware
+        };
+    }
+
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const url = urlInput.value.trim();
+        if (!url) return;
+
+        scanBtn.disabled = true;
+        scanBtn.textContent = 'Memindai...';
+        errorBox.classList.add('hidden');
+
+        try {
+            const res = await fetch('/api/scan', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ url })
+            });
+
+            const contentType = res.headers.get('content-type') || '';
+            if (contentType.includes('application/json')) {
+                const data = await res.json();
+                if (!res.ok) {
+                    showError(data.error || 'Gagal memindai target.');
+                } else {
+                    showResult(data);
+                }
+            } else {
+                const fallbackData = await fallbackClientScan(url);
+                showResult(fallbackData);
+            }
+        } catch (err) {
+            try {
+                const fallbackData = await fallbackClientScan(url);
+                showResult(fallbackData);
+            } catch (fallbackErr) {
+                showError(fallbackErr.message || 'Gagal memindai target.');
+            }
+        } finally {
+            scanBtn.disabled = false;
+            scanBtn.textContent = 'Scan Target';
+        }
+    });
+})();
+</script>
+</body>
+</html>

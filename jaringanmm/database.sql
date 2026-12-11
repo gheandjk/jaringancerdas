@@ -1,0 +1,13 @@
+CREATE DATABASE IF NOT EXISTS datatugas1
+  CHARACTER SET utf8mb4
+  COLLATE utf8mb4_unicode_ci;
+USE datatugas1;
+
+CREATE TABLE IF NOT EXISTS assets (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(255) NOT NULL,
+    file_name VARCHAR(255) NOT NULL,
+    file_type VARCHAR(50) NOT NULL,
+    file_size INT NOT NULL,
+    upload_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);

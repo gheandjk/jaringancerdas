@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Library Multimedia — Abinaya Jubaidi</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- LIST VIEW -->
+  <div class="shell" id="listView">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">▶</span>
+        <div>
+          <span class="eyebrow">MANAJEMEN ASET MULTIMEDIA</span>
+          <h1>Library Multimedia</h1>
+          <p class="lead">Unggah, kelola, dan pratinjau seluruh file gambar, video, dan audio dalam satu tempat.</p>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button type="button" class="btn btn-primary" id="openUploadBtn">+ Upload Baru</button>
+        <button type="button" class="btn btn-icon theme-toggle-btn" aria-label="Ganti tema terang atau gelap" title="Ganti tema">☀️</button>
+      </div>
+    </header>
+
+    <div class="alert alert-success hidden" id="flashAlert" role="status"></div>
+
+    <section class="toolbar" aria-label="Pencarian dan filter">
+      <input type="search" id="searchInput" class="search-input" placeholder="Cari judul atau deskripsi..." autocomplete="off">
+      <div class="filter-group" role="group" aria-label="Filter tipe file">
+        <button type="button" class="chip active" data-type="all" id="allChip">Semua (0)</button>
+        <button type="button" class="chip" data-type="image">Gambar</button>
+        <button type="button" class="chip" data-type="video">Video</button>
+        <button type="button" class="chip" data-type="audio">Audio</button>
+        <button type="button" class="chip" data-type="other">Lainnya</button>
+      </div>
+    </section>
+
+    <main>
+      <div class="empty-card hidden" id="emptyState">
+        <strong>Belum ada file multimedia.</strong>
+        <p>Klik tombol <b>+ Upload Baru</b> di pojok kanan atas untuk mulai menambahkan file.</p>
+      </div>
+
+      <div class="media-grid hidden" id="mediaGrid"></div>
+
+      <div class="empty-card hidden" id="noMatchState">
+        <strong>Tidak ada file yang cocok.</strong>
+        <p>Coba kata kunci lain atau pilih kategori Semua.</p>
+      </div>
+    </main>
+
+    <footer class="watermark">Abinaya Jubaidi · Tugas 11 Library Multimedia</footer>
+  </div>
+
+  <!-- UPLOAD / EDIT FORM VIEW -->
+  <div class="shell narrow hidden" id="formView">
+    <header class="topbar">
+      <div>
+        <span class="eyebrow" id="formEyebrow">TAMBAH ASET BARU</span>
+        <h1 id="formHeading">Upload File Multimedia</h1>
+      </div>
+      <div class="top-actions">
+        <button type="button" class="btn btn-soft" id="backToListBtn">← Kembali</button>
+        <button type="button" class="btn btn-icon theme-toggle-btn" aria-label="Ganti tema" title="Ganti tema">☀️</button>
+      </div>
+    </header>
+
+    <div class="alert alert-error hidden" id="formErrorAlert" role="alert"></div>
+
+    <section class="form-card">
+      <form id="mediaForm" class="form-grid">
+        <input type="hidden" id="editId" value="">
+
+        <div>
+          <label for="titleInput">Judul</label>
+          <input type="text" id="titleInput" placeholder="Contoh: Poster Acara / Video Demo" required>
+        </div>
+
+        <div>
+          <label for="descInput">Deskripsi</label>
+          <textarea id="descInput" placeholder="Tuliskan keterangan singkat tentang file ini..."></textarea>
+        </div>
+
+        <div class="old-file-box hidden" id="oldFileBox">
+          <span>File saat ini:</span>
+          <a href="#" id="oldFileLink" target="_blank" rel="noopener"></a>
+        </div>
+
+        <div>
+          <label for="fileInput" id="fileLabel">Pilih File (Gambar / Video / Audio / Dokumen)</label>
+          <input type="file" id="fileInput">
+          <div id="filePreview" class="upload-preview hidden"></div>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary" id="submitFormBtn">⬆ Upload File</button>
+          <button type="button" class="btn btn-soft" id="cancelFormBtn">Batal</button>
+        </div>
+      </form>
+    </section>
+
+    <footer class="watermark">Abinaya Jubaidi · Tugas 11 Library Multimedia</footer>
+  </div>
+
+<script>
+(() => {
+  "use strict";
+
+  const DB_NAME = "datatugas11_web";
+  const STORE_NAME = "multimedia";
+  const THEME_KEY = "tgs11_abi_theme";
+
+  const IMAGE_EXTS = ["jpg", "jpeg", "png", "gif", "webp"];
+  const VIDEO_EXTS = ["mp4", "webm"];
+  const AUDIO_EXTS = ["mp3", "wav", "ogg", "m4a"];
+
+  const AUDIO_MIME = { mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", m4a: "audio/mp4" };
+  const VIDEO_MIME = { mp4: "video/mp4", webm: "video/webm", ogg: "video/ogg" };
+
+  // Elements
+  const listView = document.getElementById("listView");
+  const formView = document.getElementById("formView");
+  const flashAlert = document.getElementById("flashAlert");
+  const formErrorAlert = document.getElementById("formErrorAlert");
+  const searchInput = document.getElementById("searchInput");
+  const allChip = document.getElementById("allChip");
+  const emptyState = document.getElementById("emptyState");
+  const mediaGrid = document.getElementById("mediaGrid");
+  const noMatchState = document.getElementById("noMatchState");
+
+  const formEyebrow = document.getElementById("formEyebrow");
+  const formHeading = document.getElementById("formHeading");
+  const mediaForm = document.getElementById("mediaForm");
+  const editIdInput = document.getElementById("editId");
+  const titleInput = document.getElementById("titleInput");
+  const descInput = document.getElementById("descInput");
+  const oldFileBox = document.getElementById("oldFileBox");
+  const oldFileLink = document.getElementById("oldFileLink");
+  const fileLabel = document.getElementById("fileLabel");
+  const fileInput = document.getElementById("fileInput");
+  const filePreview = document.getElementById("filePreview");
+  const submitFormBtn = document.getElementById("submitFormBtn");
+
+  let activeType = "all";
+  let gridUrls = [];
+  let previewUrl = null;
+  let oldFilePreviewUrl = null;
+  let currentEditingRecord = null;
+  let flashTimer = null;
+
+  // Theme handling
+  const themeButtons = Array.from(document.querySelectorAll(".theme-toggle-btn"));
+  function applyTheme(theme) {
+    const val = theme === "light" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", val);
+    themeButtons.forEach((btn) => { btn.textContent = val === "light" ? "🌙" : "☀️"; });
+    try { localStorage.setItem(THEME_KEY, val); } catch {}
+  }
+  try { applyTheme(localStorage.getItem(THEME_KEY) || "dark"); } catch { applyTheme("dark"); }
+  themeButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const cur = document.documentElement.getAttribute("data-theme");
+      applyTheme(cur === "light" ? "dark" : "light");
+    });
+  });
+
+  // IndexedDB helpers
+  function openDB() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = (e) => {
+        const db = e.target.result;
+        if (!db.objectStoreNames.contains(STORE_NAME)) {
+          db.createObjectStore(STORE_NAME, { keyPath: "id", autoIncrement: true });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function getAllItems() {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, "readonly");
+      const req = tx.objectStore(STORE_NAME).getAll();
+      req.onsuccess = () => {
+        const rows = req.result || [];
+        rows.sort((a, b) => (b.uploaded_ts || 0) - (a.uploaded_ts || 0));
+        resolve(rows);
+      };
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function getItemById(id) {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, "readonly");
+      const req = tx.objectStore(STORE_NAME).get(id);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function saveItem(item) {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, "readwrite");
+      tx.objectStore(STORE_NAME).put(item);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  async function deleteItem(id) {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, "readwrite");
+      tx.objectStore(STORE_NAME).delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  function escapeHtml(str) {
+    const d = document.createElement("div");
+    d.textContent = str || "";
+    return d.innerHTML;
+  }
+
+  function formatDate(ts) {
+    const d = new Date(ts);
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  }
+
+  function getKind(ext) {
+    if (IMAGE_EXTS.includes(ext)) return "image";
+    if (VIDEO_EXTS.includes(ext)) return "video";
+    if (AUDIO_EXTS.includes(ext)) return "audio";
+    return "other";
+  }
+
+  function showFlash(msg) {
+    flashAlert.textContent = msg;
+    flashAlert.classList.remove("hidden");
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => flashAlert.classList.add("hidden"), 4000);
+  }
+
+  function clearFormPreview() {
+    if (previewUrl) {
+      URL.revokeObjectURL(previewUrl);
+      previewUrl = null;
+    }
+    filePreview.classList.add("hidden");
+    filePreview.innerHTML = "";
+  }
+
+  function clearOldFilePreview() {
+    if (oldFilePreviewUrl) {
+      URL.revokeObjectURL(oldFilePreviewUrl);
+      oldFilePreviewUrl = null;
+    }
+  }
+
+  function showListView() {
+    clearFormPreview();
+    clearOldFilePreview();
+    currentEditingRecord = null;
+    formView.classList.add("hidden");
+    listView.classList.remove("hidden");
+    renderGrid();
+  }
+
+  function showUploadView() {
+    clearFormPreview();
+    clearOldFilePreview();
+    currentEditingRecord = null;
+    mediaForm.reset();
+    editIdInput.value = "";
+    formErrorAlert.classList.add("hidden");
+    formEyebrow.textContent = "TAMBAH ASET BARU";
+    formHeading.textContent = "Upload File Multimedia";
+    oldFileBox.classList.add("hidden");
+    fileLabel.textContent = "Pilih File (Gambar / Video / Audio / Dokumen)";
+    fileInput.required = true;
+    submitFormBtn.textContent = "⬆ Upload File";
+    listView.classList.add("hidden");
+    formView.classList.remove("hidden");
+  }
+
+  async function showEditView(id) {
+    const item = await getItemById(id);
+    if (!item) return;
+
+    clearFormPreview();
+    clearOldFilePreview();
+    currentEditingRecord = item;
+    mediaForm.reset();
+    editIdInput.value = String(item.id);
+    titleInput.value = item.title || "";
+    descInput.value = item.description || "";
+    formErrorAlert.classList.add("hidden");
+
+    formEyebrow.textContent = "PERBARUI DATA";
+    formHeading.textContent = "Edit File Multimedia";
+    fileLabel.textContent = "Ganti File (Opsional)";
+    fileInput.required = false;
+    submitFormBtn.textContent = "Simpan Perubahan";
+
+    oldFilePreviewUrl = URL.createObjectURL(item.file_blob);
+    oldFileLink.href = oldFilePreviewUrl;
+    oldFileLink.textContent = item.file_name || "Lihat file saat ini";
+    oldFileBox.classList.remove("hidden");
+
+    listView.classList.add("hidden");
+    formView.classList.remove("hidden");
+  }
+
+  function filterCards() {
+    const q = (searchInput.value || "").trim().toLowerCase();
+    const cards = mediaGrid.querySelectorAll(".media-card");
+    if (!cards.length) return;
+
+    let shown = 0;
+    cards.forEach((card) => {
+      const okType = activeType === "all" || card.dataset.kind === activeType;
+      const okQuery = !q || (card.dataset.search || "").includes(q);
+      const visible = okType && okQuery;
+      card.classList.toggle("hidden", !visible);
+      if (visible) shown++;
+    });
+    noMatchState.classList.toggle("hidden", shown > 0);
+  }
+
+  async function renderGrid() {
+    gridUrls.forEach((u) => URL.revokeObjectURL(u));
+    gridUrls = [];
+
+    const rows = await getAllItems();
+    allChip.textContent = `Semua (${rows.length})`;
+
+    if (!rows.length) {
+      emptyState.classList.remove("hidden");
+      mediaGrid.classList.add("hidden");
+      noMatchState.classList.add("hidden");
+      mediaGrid.innerHTML = "";
+      return;
+    }
+
+    emptyState.classList.add("hidden");
+    mediaGrid.classList.remove("hidden");
+    mediaGrid.innerHTML = "";
+
+    rows.forEach((row) => {
+      const ext = (row.file_type || "").toLowerCase();
+      const kind = getKind(ext);
+      const url = URL.createObjectURL(row.file_blob);
+      gridUrls.push(url);
+
+      const safeTitle = escapeHtml(row.title);
+      const safeDesc = escapeHtml(row.description);
+      const safeDate = escapeHtml(row.uploaded_at || formatDate(row.uploaded_ts || Date.now()));
+      const searchStr = `${row.title || ""} ${row.description || ""} ${ext}`.toLowerCase();
+
+      let previewHtml = "";
+      if (kind === "image") {
+        previewHtml = `<img src="${url}" alt="${safeTitle}" loading="lazy">`;
+      } else if (kind === "video") {
+        const mime = VIDEO_MIME[ext] || `video/${ext}`;
+        previewHtml = `<video controls preload="metadata"><source src="${url}" type="${escapeHtml(mime)}"></video>`;
+      } else if (kind === "audio") {
+        const mime = AUDIO_MIME[ext] || `audio/${ext}`;
+        previewHtml = `<div class="audio-wrap"><span class="audio-disc" aria-hidden="true">♫</span><audio controls preload="metadata"><source src="${url}" type="${escapeHtml(mime)}"></audio></div>`;
+      } else {
+        previewHtml = `<a href="${url}" download="${escapeHtml(row.file_name || "file")}" class="btn btn-soft">⬇ Download File</a>`;
+      }
+
+      const article = document.createElement("article");
+      article.className = "media-card";
+      article.dataset.kind = kind;
+      article.dataset.search = searchStr;
+      article.innerHTML = `
+        <div class="media-preview">
+          ${previewHtml}
+          <span class="type-badge">${escapeHtml((ext || "FILE").toUpperCase())}</span>
+        </div>
+        <div class="media-body">
+          <h3>${safeTitle}</h3>
+          <p>${safeDesc !== "" ? safeDesc : "Tanpa deskripsi."}</p>
+          <div class="media-meta">Upload: ${safeDate}</div>
+          <div class="media-actions">
+            <button type="button" class="btn btn-soft btn-sm edit-btn" data-id="${row.id}">Edit</button>
+            <button type="button" class="btn btn-danger btn-sm del-btn" data-id="${row.id}">Delete</button>
+            <a href="${url}" target="_blank" rel="noopener" class="btn btn-soft btn-sm">Buka ↗</a>
+          </div>
+        </div>
+      `;
+      mediaGrid.appendChild(article);
+    });
+
+    mediaGrid.querySelectorAll(".edit-btn").forEach((btn) => {
+      btn.addEventListener("click", () => showEditView(Number(btn.dataset.id)));
+    });
+
+    mediaGrid.querySelectorAll(".del-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        if (!confirm("Yakin ingin menghapus file ini?")) return;
+        await deleteItem(Number(btn.dataset.id));
+        showFlash("File multimedia berhasil dihapus.");
+        renderGrid();
+      });
+    });
+
+    filterCards();
+  }
+
+  // Event listeners
+  document.getElementById("openUploadBtn").addEventListener("click", showUploadView);
+  document.getElementById("backToListBtn").addEventListener("click", showListView);
+  document.getElementById("cancelFormBtn").addEventListener("click", showListView);
+
+  searchInput.addEventListener("input", filterCards);
+  document.querySelectorAll(".chip[data-type]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      activeType = btn.dataset.type;
+      document.querySelectorAll(".chip[data-type]").forEach((b) => b.classList.toggle("active", b === btn));
+      filterCards();
+    });
+  });
+
+  fileInput.addEventListener("change", () => {
+    clearFormPreview();
+    const file = fileInput.files[0];
+    if (!file) return;
+
+    previewUrl = URL.createObjectURL(file);
+    filePreview.classList.remove("hidden");
+    if (file.type.startsWith("image/")) {
+      filePreview.innerHTML = `<img src="${previewUrl}" alt="Pratinjau">`;
+    } else if (file.type.startsWith("video/")) {
+      filePreview.innerHTML = `<video controls src="${previewUrl}"></video>`;
+    } else if (file.type.startsWith("audio/")) {
+      filePreview.innerHTML = `<audio controls src="${previewUrl}" style="width:100%"></audio>`;
+    } else {
+      filePreview.textContent = `File dipilih: ${file.name}`;
+    }
+  });
+
+  mediaForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const title = titleInput.value.trim();
+    const description = descInput.value.trim();
+    const editId = editIdInput.value ? Number(editIdInput.value) : null;
+    const pickedFile = fileInput.files[0];
+
+    if (!title) {
+      formErrorAlert.textContent = "Judul tidak boleh kosong.";
+      formErrorAlert.classList.remove("hidden");
+      return;
+    }
+
+    if (!editId && !pickedFile) {
+      formErrorAlert.textContent = "Silakan pilih file untuk diunggah.";
+      formErrorAlert.classList.remove("hidden");
+      return;
+    }
+
+    try {
+      if (editId && currentEditingRecord) {
+        const updated = {
+          ...currentEditingRecord,
+          title,
+          description
+        };
+        if (pickedFile) {
+          updated.file_blob = pickedFile;
+          updated.file_name = pickedFile.name;
+          updated.file_type = (pickedFile.name.split(".").pop() || "").toLowerCase();
+        }
+        await saveItem(updated);
+        showListView();
+        showFlash("Data multimedia berhasil diperbarui.");
+      } else {
+        const now = Date.now();
+        const ext = (pickedFile.name.split(".").pop() || "").toLowerCase();
+        await saveItem({
+          title,
+          description,
+          file_blob: pickedFile,
+          file_name: pickedFile.name,
+          file_type: ext,
+          uploaded_ts: now,
+          uploaded_at: formatDate(now)
+        });
+        showListView();
+        showFlash("File multimedia berhasil diunggah.");
+      }
+    } catch {
+      formErrorAlert.textContent = "Gagal menyimpan file ke penyimpanan browser.";
+      formErrorAlert.classList.remove("hidden");
+    }
+  });
+
+  renderGrid();
+})();
+</script>
+</body>
+</html>
